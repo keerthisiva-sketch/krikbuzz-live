@@ -95,6 +95,24 @@ function broadcastBall(ball) {
   }
 }
 
+// Broadcast updated leaderboard to ready clients of a match (outside ball seq)
+function broadcastLeaderboard(matchId, payload) {
+  const set = clientsByMatch.get(matchId);
+  if (!set) return;
+
+  const message = JSON.stringify({
+    type: "leaderboard",
+    matchId,
+    ...payload,
+  });
+
+  for (const client of set) {
+    if (client.ready && client.ws.readyState === WebSocket.OPEN) {
+      client.ws.send(message);
+    }
+  }
+}
+
 // Attach the "ws" WebSocketServer at /ws on the existing HTTP server
 function attachLiveFeed(server) {
   const wss = new WebSocketServer({ server, path: "/ws" });
@@ -134,4 +152,9 @@ function attachLiveFeed(server) {
   return wss;
 }
 
-module.exports = { attachLiveFeed, broadcastBall, parseSince };
+module.exports = {
+  attachLiveFeed,
+  broadcastBall,
+  broadcastLeaderboard,
+  parseSince,
+};

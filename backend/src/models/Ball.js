@@ -39,6 +39,10 @@ const ballSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    nonStriker: {
+      type: String,
+      trim: true,
+    },
     bowler: {
       type: String,
       required: true,
@@ -93,6 +97,12 @@ const ballSchema = new mongoose.Schema(
         min: 0,
       },
     },
+    // Crease indices after this ball so strike rotation survives restarts
+    crease: {
+      strikerIndex: { type: Number, min: 0 },
+      nonStrikerIndex: { type: Number, min: 0 },
+      nextBatterIndex: { type: Number, min: 0 },
+    },
     bowledAt: {
       type: Date,
       default: Date.now,
@@ -115,6 +125,7 @@ function toBallPayload(doc) {
     over: doc.over,
     ball: doc.ball,
     batter: doc.batter,
+    ...(doc.nonStriker ? { nonStriker: doc.nonStriker } : {}),
     bowler: doc.bowler,
     runs: doc.runs,
     extras: {

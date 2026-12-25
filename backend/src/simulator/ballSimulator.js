@@ -1,11 +1,18 @@
 const { Ball, toBallPayload } = require("../models/Ball");
-const { broadcastBall } = require("../ws/liveFeed");
+const { broadcastBall, broadcastLeaderboard } = require("../ws/liveFeed");
+const { shouldScoreOver } = require("../predictions/predictionLogic");
+const {
+  scoreOverPredictions,
+  getLeaderboard,
+} = require("../predictions/predictionService");
 const {
   BALLS_PER_OVER,
   isLegalDelivery,
   getNextState,
   getDeliveryPosition,
   applyBallToScore,
+  createInitialCrease,
+  advanceCrease,
   generateDelivery,
 } = require("./scoring");
 
@@ -68,22 +75,46 @@ function runSerialized(task) {
   return result;
 }
 
-// Pick batter and bowler based on innings, wickets, and current over
-function pickPlayers(innings, prevScore) {
-  const batting = innings === 1 ? TEAM_ROSTERS.teamA : TEAM_ROSTERS.teamB;
-  const bowling = innings === 1 ? TEAM_ROSTERS.teamB : TEAM_ROSTERS.teamA;
+// Get teams batting and bowling in the given innings
+function getTeams(innings) {
+  return innings === 1
+    ? { batting: TEAM_ROSTERS.teamA, bowling: TEAM_ROSTERS.teamB }
+    : { batting: TEAM_ROSTERS.teamB, bowling: TEAM_ROSTERS.teamA };
+}
 
-  const batterIndex = Math.min(prevScore.wickets, batting.batters.length - 1);
-  const overIndex = Math.floor(prevScore.legalBalls / BALLS_PER_OVER);
-  const bowlerIndex = overIndex % bowling.bowlers.length;
+// Resolve crease state for the next ball (supports restarts and legacy docs)
+function resolveCrease(lastBall, state, rosterSize) {
+  const isNewInnings =
+    !lastBall ||
+    lastBall.cycle !== state.cycle ||
+    lastBall.innings !== state.innings;
 
+  if (isNewInnings) {
+    return createInitialCrease();
+  }
+
+  if (
+    lastBall.crease &&
+    Number.isInteger(lastBall.crease.strikerIndex) &&
+    Number.isInteger(lastBall.crease.nonStrikerIndex) &&
+    Number.isInteger(lastBall.crease.nextBatterIndex)
+  ) {
+    return {
+      strikerIndex: lastBall.crease.strikerIndex,
+      nonStrikerIndex: lastBall.crease.nonStrikerIndex,
+      nextBatterIndex: lastBall.crease.nextBatterIndex,
+    };
+  }
+
+  const maxIdx = rosterSize - 1;
   return {
-    batter: batting.batters[batterIndex],
-    bowler: bowling.bowlers[bowlerIndex],
+    strikerIndex: Math.min(state.prevScore.wickets, maxIdx),
+    nonStrikerIndex: Math.min(state.prevScore.wickets + 1, maxIdx),
+    nextBatterIndex: Math.min(state.prevScore.wickets + 2, rosterSize),
   };
 }
 
-// Bowl one ball for matchId, save it to MongoDB, and push to WS clients
+// Bowl one ball for matchId, save it to MongoDB, push WS updates, and score overs
 function bowlNextBall(matchId) {
   return runSerialized(async () => {
     const lastBall = await Ball.findOne({ matchId }).sort({ seq: -1 }).lean();
@@ -92,7 +123,19 @@ function bowlNextBall(matchId) {
     const legal = isLegalDelivery(delivery.extras);
     const position = getDeliveryPosition(state.prevScore.legalBalls, legal);
     const score = applyBallToScore(state.prevScore, delivery);
-    const { batter, bowler } = pickPlayers(state.innings, state.prevScore);
+
+    const { batting, bowling } = getTeams(state.innings);
+    const crease = resolveCrease(lastBall, state, batting.batters.length);
+    const batter = batting.batters[crease.strikerIndex];
+    const nonStriker = batting.batters[crease.nonStrikerIndex];
+    const overIndex = Math.floor(state.prevScore.legalBalls / BALLS_PER_OVER);
+    const bowler = bowling.bowlers[overIndex % bowling.bowlers.length];
+
+    const nextCrease = advanceCrease(crease, delivery, {
+      legal,
+      newLegalBalls: score.legalBalls,
+      rosterSize: batting.batters.length,
+    });
 
     const created = await Ball.create({
       matchId,
@@ -102,16 +145,46 @@ function bowlNextBall(matchId) {
       over: position.over,
       ball: position.ball,
       batter,
+      nonStriker,
       bowler,
       runs: delivery.runs,
       extras: delivery.extras,
       wicket: delivery.wicket,
       score,
+      crease: nextCrease,
       bowledAt: new Date(),
     });
 
     const payload = toBallPayload(created);
     broadcastBall(payload);
+
+    if (shouldScoreOver(legal, score)) {
+      try {
+        const result = await scoreOverPredictions({
+          matchId,
+          cycle: state.cycle,
+          innings: state.innings,
+          over: position.over,
+        });
+
+        if (result.scoredCount > 0) {
+          const leaderboard = await getLeaderboard(matchId);
+          broadcastLeaderboard(matchId, {
+            cycle: state.cycle,
+            innings: state.innings,
+            over: position.over,
+            actualRuns: result.actualRuns,
+            leaderboard,
+          });
+        }
+      } catch (err) {
+        console.error(
+          `Prediction scoring failed for match "${matchId}" over ${position.over}:`,
+          err.message
+        );
+      }
+    }
+
     return payload;
   });
 }
@@ -155,6 +228,7 @@ function startDemoSimulator({
 module.exports = {
   DEMO_MATCH_ID,
   DEMO_INTERVAL_MS,
+  runSerialized,
   bowlNextBall,
   startDemoSimulator,
 };

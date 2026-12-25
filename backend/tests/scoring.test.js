@@ -10,6 +10,9 @@ const {
   getNextState,
   getDeliveryPosition,
   applyBallToScore,
+  getRunsForStrikeSwap,
+  createInitialCrease,
+  advanceCrease,
   generateDelivery,
 } = require("../src/simulator/scoring");
 
@@ -256,5 +259,148 @@ test("generateDelivery returns valid outcomes across RNG range", () => {
     runs: 6,
     extras: { type: "none", runs: 0 },
     wicket: false,
+  });
+});
+
+test("getRunsForStrikeSwap counts bat runs, byes, and leg-byes only", () => {
+  assert.equal(getRunsForStrikeSwap({ runs: 1, extras: { type: "none", runs: 0 } }), 1);
+  assert.equal(getRunsForStrikeSwap({ runs: 2, extras: { type: "none", runs: 0 } }), 2);
+  assert.equal(getRunsForStrikeSwap({ runs: 0, extras: { type: "bye", runs: 1 } }), 1);
+  assert.equal(getRunsForStrikeSwap({ runs: 0, extras: { type: "legBye", runs: 3 } }), 3);
+  assert.equal(getRunsForStrikeSwap({ runs: 0, extras: { type: "bye", runs: 2 } }), 2);
+  assert.equal(getRunsForStrikeSwap({ runs: 0, extras: { type: "wide", runs: 1 } }), 0);
+  assert.equal(getRunsForStrikeSwap({ runs: 0, extras: { type: "noBall", runs: 1 } }), 0);
+  assert.equal(getRunsForStrikeSwap({ runs: 1, extras: { type: "noBall", runs: 1 } }), 1);
+});
+
+test("advanceCrease swaps ends on odd runs including byes and leg-byes", () => {
+  const start = createInitialCrease();
+
+  // 1 bat run swaps striker and non-striker
+  const afterSingle = advanceCrease(
+    start,
+    { runs: 1, extras: { type: "none", runs: 0 }, wicket: false },
+    { legal: true, newLegalBalls: 1 }
+  );
+  assert.deepEqual(afterSingle, {
+    strikerIndex: 1,
+    nonStrikerIndex: 0,
+    nextBatterIndex: 2,
+  });
+
+  // 1 leg-bye swaps back
+  const afterLegBye = advanceCrease(
+    afterSingle,
+    { runs: 0, extras: { type: "legBye", runs: 1 }, wicket: false },
+    { legal: true, newLegalBalls: 2 }
+  );
+  assert.deepEqual(afterLegBye, {
+    strikerIndex: 0,
+    nonStrikerIndex: 1,
+    nextBatterIndex: 2,
+  });
+
+  // 3 byes swap ends
+  const afterThreeByes = advanceCrease(
+    afterLegBye,
+    { runs: 0, extras: { type: "bye", runs: 3 }, wicket: false },
+    { legal: true, newLegalBalls: 3 }
+  );
+  assert.deepEqual(afterThreeByes, {
+    strikerIndex: 1,
+    nonStrikerIndex: 0,
+    nextBatterIndex: 2,
+  });
+
+  // Wide does NOT swap ends
+  const afterWide = advanceCrease(
+    afterThreeByes,
+    { runs: 0, extras: { type: "wide", runs: 1 }, wicket: false },
+    { legal: false, newLegalBalls: 3 }
+  );
+  assert.deepEqual(afterWide, afterThreeByes);
+
+  // Even runs do NOT swap ends
+  const afterFour = advanceCrease(
+    afterWide,
+    { runs: 4, extras: { type: "none", runs: 0 }, wicket: false },
+    { legal: true, newLegalBalls: 4 }
+  );
+  assert.deepEqual(afterFour, afterWide);
+
+  // No-ball + 1 bat run swaps ends without ending over
+  const afterNoBallSingle = advanceCrease(
+    afterFour,
+    { runs: 1, extras: { type: "noBall", runs: 1 }, wicket: false },
+    { legal: false, newLegalBalls: 4 }
+  );
+  assert.deepEqual(afterNoBallSingle, {
+    strikerIndex: 0,
+    nonStrikerIndex: 1,
+    nextBatterIndex: 2,
+  });
+});
+
+test("advanceCrease swaps ends at end of over and handles odd run on last ball", () => {
+  const start = createInitialCrease();
+
+  // Dot on ball 0.6 swaps ends for the new over
+  const afterDotLastBall = advanceCrease(
+    start,
+    { runs: 0, extras: { type: "none", runs: 0 }, wicket: false },
+    { legal: true, newLegalBalls: 6 }
+  );
+  assert.deepEqual(afterDotLastBall, {
+    strikerIndex: 1,
+    nonStrikerIndex: 0,
+    nextBatterIndex: 2,
+  });
+
+  // Odd run on ball 0.6 double-swaps so striker keeps strike for next over
+  const afterSingleLastBall = advanceCrease(
+    start,
+    { runs: 1, extras: { type: "none", runs: 0 }, wicket: false },
+    { legal: true, newLegalBalls: 6 }
+  );
+  assert.deepEqual(afterSingleLastBall, {
+    strikerIndex: 0,
+    nonStrikerIndex: 1,
+    nextBatterIndex: 2,
+  });
+
+  // Wide on 0.6 does NOT trigger end-of-over swap
+  const afterWideOnLast = advanceCrease(
+    start,
+    { runs: 0, extras: { type: "wide", runs: 1 }, wicket: false },
+    { legal: false, newLegalBalls: 5 }
+  );
+  assert.deepEqual(afterWideOnLast, start);
+});
+
+test("advanceCrease replaces dismissed batter mid-over and on last ball", () => {
+  const start = createInitialCrease();
+
+  // Mid-over wicket: new batter (2) replaces striker (0)
+  const midOverWicket = advanceCrease(
+    start,
+    { runs: 0, extras: { type: "none", runs: 0 }, wicket: true },
+    { legal: true, newLegalBalls: 3 }
+  );
+  assert.deepEqual(midOverWicket, {
+    strikerIndex: 2,
+    nonStrikerIndex: 1,
+    nextBatterIndex: 3,
+  });
+
+  // Last-ball wicket: new batter (2) replaces striker (0), then ends swap -> non-striker (1) faces
+  const lastBallWicket = advanceCrease(
+    start,
+    { runs: 0, extras: { type: "none", runs: 0 }, wicket: true },
+    { legal: true, newLegalBalls: 6 }
+  );
+  assert.deepEqual(lastBallWicket, {
+    strikerIndex: 1,
+    nonStrikerIndex: 2,
+    nextBatterIndex: 3,
   });
 });

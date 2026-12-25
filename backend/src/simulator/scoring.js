@@ -96,6 +96,50 @@ function applyBallToScore(prevScore, delivery) {
   };
 }
 
+// Return runs actually run by batters (bat runs plus byes/leg-byes)
+function getRunsForStrikeSwap(delivery) {
+  const batRuns = delivery.runs || 0;
+  const extraType = delivery.extras?.type || "none";
+  const extraRuns = delivery.extras?.runs || 0;
+
+  if (extraType === "bye" || extraType === "legBye") {
+    return batRuns + extraRuns;
+  }
+  return batRuns;
+}
+
+// Fresh crease state for the start of an innings
+function createInitialCrease() {
+  return {
+    strikerIndex: 0,
+    nonStrikerIndex: 1,
+    nextBatterIndex: 2,
+  };
+}
+
+// Update striker, non-striker, and next batter after one delivery
+function advanceCrease(crease, delivery, { legal, newLegalBalls, rosterSize = 11 }) {
+  let { strikerIndex, nonStrikerIndex, nextBatterIndex } = crease;
+
+  // New batter replaces the dismissed striker before any end-of-over swap
+  if (delivery.wicket && nextBatterIndex < rosterSize) {
+    strikerIndex = nextBatterIndex;
+    nextBatterIndex += 1;
+  }
+
+  // Swap ends on odd runs run by the batters
+  if (getRunsForStrikeSwap(delivery) % 2 === 1) {
+    [strikerIndex, nonStrikerIndex] = [nonStrikerIndex, strikerIndex];
+  }
+
+  // Swap ends at the completion of a legal over
+  if (legal && newLegalBalls % BALLS_PER_OVER === 0) {
+    [strikerIndex, nonStrikerIndex] = [nonStrikerIndex, strikerIndex];
+  }
+
+  return { strikerIndex, nonStrikerIndex, nextBatterIndex };
+}
+
 // Generate a random T20 delivery outcome
 function generateDelivery(rng = Math.random) {
   const roll = rng();
@@ -140,5 +184,8 @@ module.exports = {
   getNextState,
   getDeliveryPosition,
   applyBallToScore,
+  getRunsForStrikeSwap,
+  createInitialCrease,
+  advanceCrease,
   generateDelivery,
 };
