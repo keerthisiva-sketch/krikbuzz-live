@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Krikbuzz Live</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to match</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <div>
+        <h1 class="brand">Krikbuzz Live</h1>
+        <p id="match-title" class="match-subtitle">Loading match…</p>
+      </div>
+      <div class="status-group">
+        <span id="ws-status" class="status-pill status-connecting" role="status" aria-live="polite">
+          Connecting…
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="container page-stack">
+    <!-- Loading, waking-up, and error banner -->
+    <div id="global-banner" class="banner banner-info" role="status" aria-live="polite">
+      <span id="global-banner-text">Loading live match data…</span>
+      <button id="retry-btn" type="button" class="btn btn-secondary btn-sm" hidden>Retry</button>
+    </div>
+
+    <!-- Account card: Sign up, Log in, Log out -->
+    <section class="card" aria-labelledby="auth-heading">
+      <div class="card-head">
+        <h2 id="auth-heading">Account</h2>
+        <div id="auth-tabs" class="tab-row" role="tablist" aria-label="Authentication mode">
+          <button id="tab-login" type="button" class="tab-btn active" role="tab" aria-selected="true" aria-controls="auth-form">Log in</button>
+          <button id="tab-signup" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="auth-form">Sign up</button>
+        </div>
+      </div>
+
+      <div id="user-panel" class="user-panel" hidden>
+        <p class="user-summary">
+          Signed in as <strong id="user-name"></strong>
+          <span id="user-role" class="role-badge"></span>
+        </p>
+        <button id="logout-btn" type="button" class="btn btn-secondary btn-sm">Log out</button>
+      </div>
+
+      <form id="auth-form" class="form-grid" novalidate>
+        <div id="signup-name-field" class="field" hidden>
+          <label for="auth-name">Name</label>
+          <input id="auth-name" name="name" type="text" autocomplete="name" maxlength="100" placeholder="Your name">
+        </div>
+        <div class="field">
+          <label for="auth-email">Email</label>
+          <input id="auth-email" name="email" type="email" autocomplete="email" required placeholder="fan@example.com">
+        </div>
+        <div class="field">
+          <label for="auth-password">Password</label>
+          <input id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="8" placeholder="At least 8 characters">
+        </div>
+        <div class="form-actions">
+          <button id="auth-submit" type="submit" class="btn btn-primary">Log in</button>
+        </div>
+        <p id="auth-feedback" class="feedback" role="alert" aria-live="polite" hidden></p>
+      </form>
+    </section>
+
+    <!-- Live Scoreboard -->
+    <section class="card scoreboard-card" aria-labelledby="scoreboard-heading" aria-live="polite" aria-atomic="true">
+      <div class="card-head">
+        <h2 id="scoreboard-heading">Live Scoreboard</h2>
+        <span id="score-meta" class="meta-text">Cycle 1 · Innings 1</span>
+      </div>
+
+      <div id="score-empty" class="empty-state">Waiting for the first ball…</div>
+
+      <div id="score-body" hidden>
+        <div class="score-main">
+          <div class="score-big">
+            <span id="score-runs">0</span>/<span id="score-wickets">0</span>
+          </div>
+          <div class="score-metrics">
+            <span>Overs: <strong id="score-overs">0.0</strong></span>
+            <span>Run Rate: <strong id="score-rr">0.00</strong></span>
+          </div>
+        </div>
+
+        <dl class="crease-grid">
+          <div class="crease-item">
+            <dt>Striker *</dt>
+            <dd id="score-striker">—</dd>
+          </div>
+          <div class="crease-item">
+            <dt>Non-striker</dt>
+            <dd id="score-non-striker">—</dd>
+          </div>
+          <div class="crease-item">
+            <dt>Bowler</dt>
+            <dd id="score-bowler">—</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <!-- Over Prediction -->
+    <section class="card" aria-labelledby="predict-heading">
+      <div class="card-head">
+        <h2 id="predict-heading">Predict an Upcoming Over</h2>
+        <span id="predict-lock-badge" class="status-pill status-live" role="status" aria-live="polite">Open</span>
+      </div>
+      <p id="predict-hint" class="helper-text">
+        Overs are 0-indexed (0 to 19) to match the ball feed. Predict before the first delivery of that over (including wide or no-ball).
+      </p>
+
+      <form id="predict-form" class="predict-grid" novalidate>
+        <div class="field">
+          <label for="predict-innings">Innings</label>
+          <select id="predict-innings" name="innings">
+            <option value="1">Innings 1</option>
+            <option value="2">Innings 2</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="predict-over">Over (0–19)</label>
+          <select id="predict-over" name="over"></select>
+        </div>
+
+        <fieldset class="field bucket-fieldset">
+          <legend>Runs bucket</legend>
+          <div class="bucket-options">
+            <label class="bucket-option">
+              <input type="radio" name="bucket" value="0-5" checked>
+              <span>0-5</span>
+            </label>
+            <label class="bucket-option">
+              <input type="radio" name="bucket" value="6-10">
+              <span>6-10</span>
+            </label>
+            <label class="bucket-option">
+              <input type="radio" name="bucket" value="11+">
+              <span>11+</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <div class="form-actions">
+          <button id="predict-submit" type="submit" class="btn btn-primary">Submit prediction</button>
+        </div>
+        <p id="predict-feedback" class="feedback" role="status" aria-live="polite" hidden></p>
+      </form>
+    </section>
+
+    <!-- Main two-column area on wider screens -->
+    <div class="content-grid">
+      <!-- Ball-by-ball feed with AI commentary -->
+      <section class="card" aria-labelledby="feed-heading">
+        <div class="card-head">
+          <h2 id="feed-heading">Ball-by-Ball &amp; Commentary</h2>
+          <span id="feed-count" class="meta-text">0 balls</span>
+        </div>
+        <p id="feed-empty" class="empty-state">No balls bowled yet. Live updates will appear here automatically.</p>
+        <ol id="ball-feed" class="ball-list" aria-label="Ball by ball updates"></ol>
+      </section>
+
+      <div class="side-stack">
+        <!-- Leaderboard -->
+        <section class="card" aria-labelledby="leaderboard-heading">
+          <div class="card-head">
+            <h2 id="leaderboard-heading">Leaderboard</h2>
+            <span id="leaderboard-status" class="meta-text">Live</span>
+          </div>
+          <p id="leaderboard-empty" class="empty-state">No scored predictions yet.</p>
+          <ol id="leaderboard-list" class="leaderboard-list" aria-label="Prediction leaderboard"></ol>
+        </section>
+
+        <!-- Fan Chat -->
+        <section class="card" aria-labelledby="chat-heading">
+          <div class="card-head">
+            <h2 id="chat-heading">Fan Chat</h2>
+            <span class="meta-text">5 msgs / 10s</span>
+          </div>
+          <p id="chat-empty" class="empty-state">No chat messages yet. Say hello!</p>
+          <ul id="chat-list" class="chat-list" aria-live="polite" aria-label="Fan chat messages"></ul>
+
+          <form id="chat-form" class="chat-form" novalidate>
+            <label for="chat-input">Message</label>
+            <div class="inline-form">
+              <input id="chat-input" name="text" type="text" maxlength="300" placeholder="Cheer for your team…">
+              <button id="chat-submit" type="submit" class="btn btn-primary">Send</button>
+            </div>
+            <p id="chat-feedback" class="feedback" role="alert" aria-live="polite" hidden></p>
+          </form>
+        </section>
+
+        <!-- Ask the Match -->
+        <section class="card" aria-labelledby="ask-heading">
+          <div class="card-head">
+            <h2 id="ask-heading">Ask the Match</h2>
+            <span class="meta-text">Stats only</span>
+          </div>
+          <form id="ask-form" class="ask-form" novalidate>
+            <label for="ask-input">Ask about current cycle stats</label>
+            <div class="inline-form">
+              <input id="ask-input" name="question" type="text" maxlength="300" placeholder="Who is the top scorer?">
+              <button id="ask-submit" type="submit" class="btn btn-primary">Ask</button>
+            </div>
+            <p id="ask-answer" class="answer-box" role="status" aria-live="polite" hidden></p>
+            <p id="ask-feedback" class="feedback" role="alert" aria-live="polite" hidden></p>
+          </form>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script src="/api.js"></script>
+  <script src="/state.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

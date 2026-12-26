@@ -1,3 +1,4 @@
+const path = require("path");
 const express = require("express");
 const healthRouter = require("./routes/health");
 const authRouter = require("./routes/auth");
@@ -12,6 +13,9 @@ app.use(express.json());
 app.use("/api/health", healthRouter);
 app.use("/api/auth", authRouter);
 app.use("/api/matches", matchesRouter);
+
+// Serve the plain HTML/CSS/JS web client at "/"
+app.use(express.static(path.resolve(__dirname, "../public")));
 
 // Handle unknown routes
 app.use((req, res) => {
