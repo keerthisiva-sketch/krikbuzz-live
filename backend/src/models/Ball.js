@@ -103,6 +103,10 @@ const ballSchema = new mongoose.Schema(
       nonStrikerIndex: { type: Number, min: 0 },
       nextBatterIndex: { type: Number, min: 0 },
     },
+    commentary: {
+      type: String,
+      trim: true,
+    },
     bowledAt: {
       type: Date,
       default: Date.now,
@@ -140,6 +144,7 @@ function toBallPayload(doc) {
       overs: doc.score.overs,
       runRate: doc.score.runRate,
     },
+    ...(doc.commentary ? { commentary: doc.commentary } : {}),
     bowledAt: doc.bowledAt instanceof Date ? doc.bowledAt.toISOString() : doc.bowledAt,
   };
 }

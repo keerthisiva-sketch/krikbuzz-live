@@ -11,6 +11,8 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(16, "JWT_SECRET must be at least 16 characters"),
   ADMIN_EMAIL: z.string().trim().email().optional(),
   ADMIN_PASSWORD: z.string().min(8).optional(),
+  GEMINI_API_KEY: z.string().trim().optional().default(""),
+  GEMINI_MODEL: z.string().trim().min(1).default("gemini-3.8-flash"),
 });
 
 const parsed = envSchema.safeParse(process.env);

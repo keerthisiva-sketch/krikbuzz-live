@@ -1,9 +1,19 @@
 const express = require("express");
 const { Match } = require("../models/Match");
 const { Ball, toBallPayload } = require("../models/Ball");
+const { ChatMessage, toChatPayload } = require("../models/ChatMessage");
 const { requireAuth, requireRole } = require("../middleware/auth");
 const { bowlNextBall, runSerialized } = require("../simulator/ballSimulator");
-const { parseSince } = require("../ws/liveFeed");
+const { parseSince, broadcastChat } = require("../ws/liveFeed");
+const {
+  validateChatInput,
+  createRateLimiter,
+  moderateChatMessage,
+} = require("../chat/chatLogic");
+const {
+  validateQuestionInput,
+  answerMatchQuestion,
+} = require("../ai/askService");
 const { validatePredictionInput } = require("../predictions/predictionLogic");
 const {
   createPrediction,
@@ -11,6 +21,7 @@ const {
 } = require("../predictions/predictionService");
 
 const router = express.Router();
+const chatRateLimiter = createRateLimiter();
 
 // GET /api/matches - list all matches
 router.get("/", async (req, res, next) => {
@@ -108,6 +119,77 @@ router.get("/:id/leaderboard", async (req, res, next) => {
 
     const leaderboard = await getLeaderboard(req.params.id);
     return res.json({ leaderboard });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// POST /api/matches/:id/chat - authenticated fan chat with rate limit and moderation
+router.post("/:id/chat", requireAuth, async (req, res, next) => {
+  const parsed = validateChatInput(req.body);
+  if (!parsed.valid) {
+    return res.status(400).json({ error: parsed.error });
+  }
+
+  const limit = chatRateLimiter.check(req.user.id);
+  if (!limit.allowed) {
+    res.set("Retry-After", String(Math.ceil(limit.retryAfterMs / 1000)));
+    return res.status(429).json({
+      error: "Too many messages. Limit is 5 per 10 seconds.",
+    });
+  }
+
+  try {
+    const matchExists = await Match.exists({ id: req.params.id });
+    if (!matchExists) {
+      return res.status(404).json({ error: "Match not found" });
+    }
+
+    const moderation = await moderateChatMessage(parsed.value);
+    if (moderation.flagged) {
+      return res.status(422).json({ error: "Message blocked by moderation" });
+    }
+
+    const created = await ChatMessage.create({
+      matchId: req.params.id,
+      userId: req.user.id,
+      userName: req.user.name,
+      text: parsed.value,
+    });
+
+    const payload = toChatPayload(created);
+    broadcastChat(req.params.id, {
+      id: payload.id,
+      user: payload.user,
+      text: payload.text,
+      createdAt: payload.createdAt,
+    });
+
+    return res.status(201).json({ message: payload });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// POST /api/matches/:id/ask - answer questions from current-cycle stats only
+router.post("/:id/ask", async (req, res, next) => {
+  const parsed = validateQuestionInput(req.body);
+  if (!parsed.valid) {
+    return res.status(400).json({ error: parsed.error });
+  }
+
+  try {
+    const matchExists = await Match.exists({ id: req.params.id });
+    if (!matchExists) {
+      return res.status(404).json({ error: "Match not found" });
+    }
+
+    const answer = await answerMatchQuestion({
+      matchId: req.params.id,
+      question: parsed.value,
+    });
+
+    return res.json({ answer });
   } catch (err) {
     return next(err);
   }

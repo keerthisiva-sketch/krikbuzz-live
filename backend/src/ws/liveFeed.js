@@ -95,13 +95,25 @@ function broadcastBall(ball) {
   }
 }
 
-// Broadcast updated leaderboard to ready clients of a match (outside ball seq)
-function broadcastLeaderboard(matchId, payload) {
+// Check whether at least one client is currently connected for a match
+function hasMatchClients(matchId) {
+  const set = clientsByMatch.get(matchId);
+  if (!set) return false;
+  for (const client of set) {
+    if (client.ws.readyState === WebSocket.OPEN) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Send a non-ball event to all ready clients of a match (outside ball seq)
+function broadcastEvent(matchId, type, payload) {
   const set = clientsByMatch.get(matchId);
   if (!set) return;
 
   const message = JSON.stringify({
-    type: "leaderboard",
+    type,
     matchId,
     ...payload,
   });
@@ -111,6 +123,21 @@ function broadcastLeaderboard(matchId, payload) {
       client.ws.send(message);
     }
   }
+}
+
+// Broadcast updated leaderboard to ready clients of a match
+function broadcastLeaderboard(matchId, payload) {
+  broadcastEvent(matchId, "leaderboard", payload);
+}
+
+// Broadcast a moderated fan chat message to ready clients of a match
+function broadcastChat(matchId, payload) {
+  broadcastEvent(matchId, "chat", payload);
+}
+
+// Broadcast ball commentary (AI or template) to ready clients of a match
+function broadcastCommentary(matchId, payload) {
+  broadcastEvent(matchId, "commentary", payload);
 }
 
 // Attach the "ws" WebSocketServer at /ws on the existing HTTP server
@@ -154,7 +181,10 @@ function attachLiveFeed(server) {
 
 module.exports = {
   attachLiveFeed,
+  hasMatchClients,
   broadcastBall,
   broadcastLeaderboard,
+  broadcastChat,
+  broadcastCommentary,
   parseSince,
 };

@@ -1,5 +1,6 @@
 const { Ball, toBallPayload } = require("../models/Ball");
 const { broadcastBall, broadcastLeaderboard } = require("../ws/liveFeed");
+const { queueBallCommentary } = require("../ai/commentary");
 const { shouldScoreOver } = require("../predictions/predictionLogic");
 const {
   scoreOverPredictions,
@@ -157,6 +158,8 @@ function bowlNextBall(matchId) {
 
     const payload = toBallPayload(created);
     broadcastBall(payload);
+    // Queue commentary asynchronously so the live ball feed is never delayed
+    queueBallCommentary(payload);
 
     if (shouldScoreOver(legal, score)) {
       try {
