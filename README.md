@@ -109,3 +109,9 @@ Connect to `/ws?matchId=<id>&since=<seq>` (`wss://` on HTTPS, `ws://` on HTTP) o
 
 - **Antigravity**: Used to inspect the repo, design and implement the backend simulator, WebSocket live feed, strike rotation, predictions/leaderboard, fan chat/moderation, Gemini commentary/stats Q&A, plain web client, unit tests, and documentation.
 - **Claude**: Used for step-by-step guidance on planning the implementation, architecture checks, and debugging/review prompts.
+
+## Data retention
+
+A MongoDB TTL index on `balls.bowledAt` deletes balls older than 6 hours, so the free 512 MB database does not fill up. It was created once in Atlas (Data Explorer), not in code: key `{ "bowledAt": 1 }`, option `{ "expireAfterSeconds": 21600 }`. Leaderboard points are kept. Trade-off: replay and the scorecard cover only recent balls.
+
+An external uptime monitor pings `/api/health` every 5 minutes so the free server stays awake.
