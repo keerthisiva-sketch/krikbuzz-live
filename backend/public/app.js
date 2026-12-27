@@ -20,7 +20,8 @@
     reconnectDelayMs: 1000,
     reconnectTimer: null,
     stopped: false,
-    userPickedOver: false,
+    predictionInitialized: false,
+    selectedWasOpen: true,
   };
 
   // DOM references
@@ -173,17 +174,30 @@
     el.scoreBowler.textContent = ball.bowler || "—";
   }
 
-  // Prediction lock state UI
-  function updatePredictionLock() {
-    if (!appState.userPickedOver && appState.lastBall) {
+  // Keep user's selected innings, over, and bucket unless that over starts
+  function updatePredictionLock({ fromNewBall = false } = {}) {
+    if (!appState.predictionInitialized && appState.lastBall) {
+      const firstOpen = logic.getFirstOpenOver(appState.lastBall);
+      el.predictInnings.value = String(firstOpen.innings);
+      el.predictOver.value = String(firstOpen.over);
+      appState.predictionInitialized = true;
+    }
+
+    let innings = Number(el.predictInnings.value);
+    let over = Number(el.predictOver.value);
+    let status = logic.checkOverStatus(innings, over, appState.lastBall);
+
+    // Advance only when a new ball starts/locks the previously open selection
+    if (fromNewBall && !status.open && appState.selectedWasOpen && appState.lastBall) {
       const nextOpen = logic.getFirstOpenOver(appState.lastBall);
       el.predictInnings.value = String(nextOpen.innings);
       el.predictOver.value = String(nextOpen.over);
+      innings = nextOpen.innings;
+      over = nextOpen.over;
+      status = logic.checkOverStatus(innings, over, appState.lastBall);
     }
 
-    const innings = Number(el.predictInnings.value);
-    const over = Number(el.predictOver.value);
-    const status = logic.checkOverStatus(innings, over, appState.lastBall);
+    appState.selectedWasOpen = status.open;
 
     if (status.open) {
       el.predictLockBadge.className = "status-pill status-live";
@@ -273,7 +287,7 @@
 
     renderScoreboard();
     renderBallFeed();
-    updatePredictionLock();
+    updatePredictionLock({ fromNewBall: true });
   }
 
   function applyCommentary(msg) {
@@ -428,9 +442,10 @@
     appState.matchId = selected.id;
     el.matchTitle.textContent = selected.title || selected.id;
 
-    const [ballsRes, lbRes] = await Promise.all([
+    const [ballsRes, lbRes, chatRes] = await Promise.all([
       api.request(`/api/matches/${encodeURIComponent(appState.matchId)}/balls?since=0`),
       api.request(`/api/matches/${encodeURIComponent(appState.matchId)}/leaderboard`),
+      api.request(`/api/matches/${encodeURIComponent(appState.matchId)}/chat`),
     ]);
 
     if (ballsRes.ok && Array.isArray(ballsRes.data?.balls)) {
@@ -438,6 +453,9 @@
     }
     if (lbRes.ok) {
       renderLeaderboard(lbRes.data?.leaderboard || []);
+    }
+    if (chatRes.ok && Array.isArray(chatRes.data?.messages)) {
+      chatRes.data.messages.forEach(addChatMessage);
     }
 
     setBanner("", "");
@@ -503,15 +521,13 @@
   });
 
   el.predictInnings.addEventListener("change", () => {
-    appState.userPickedOver = true;
     setFeedback(el.predictFeedback, "", "");
-    updatePredictionLock();
+    updatePredictionLock({ fromNewBall: false });
   });
 
   el.predictOver.addEventListener("change", () => {
-    appState.userPickedOver = true;
     setFeedback(el.predictFeedback, "", "");
-    updatePredictionLock();
+    updatePredictionLock({ fromNewBall: false });
   });
 
   el.predictForm.addEventListener("submit", async (event) => {
@@ -552,7 +568,6 @@
       "ok",
       `Saved: Cycle ${saved.cycle}, Innings ${saved.innings}, Over ${saved.over} → ${saved.bucket}`
     );
-    appState.userPickedOver = false;
   });
 
   el.chatForm.addEventListener("submit", async (event) => {

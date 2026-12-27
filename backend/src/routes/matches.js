@@ -6,6 +6,7 @@ const { requireAuth, requireRole } = require("../middleware/auth");
 const { bowlNextBall, runSerialized } = require("../simulator/ballSimulator");
 const { parseSince, broadcastChat } = require("../ws/liveFeed");
 const {
+  parseChatLimit,
   validateChatInput,
   createRateLimiter,
   moderateChatMessage,
@@ -119,6 +120,27 @@ router.get("/:id/leaderboard", async (req, res, next) => {
 
     const leaderboard = await getLeaderboard(req.params.id);
     return res.json({ leaderboard });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// GET /api/matches/:id/chat?limit=<n> - recent chat messages (oldest to newest)
+router.get("/:id/chat", async (req, res, next) => {
+  try {
+    const matchExists = await Match.exists({ id: req.params.id });
+    if (!matchExists) {
+      return res.status(404).json({ error: "Match not found" });
+    }
+
+    const limit = parseChatLimit(req.query.limit);
+    const docs = await ChatMessage.find({ matchId: req.params.id })
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .lean();
+
+    const messages = docs.reverse().map(toChatPayload);
+    return res.json({ messages });
   } catch (err) {
     return next(err);
   }

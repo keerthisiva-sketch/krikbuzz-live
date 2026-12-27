@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
+  parseChatLimit,
   validateChatInput,
   createRateLimiter,
   containsAbusiveWord,
@@ -50,6 +51,16 @@ const SAMPLE_BALL_2 = {
   wicket: true,
   score: { runs: 4, wickets: 1, legalBalls: 2, overs: "0.2", runRate: 12 },
 };
+
+test("parseChatLimit defaults to 50 and clamps to 100", () => {
+  assert.equal(parseChatLimit(undefined), 50);
+  assert.equal(parseChatLimit(""), 50);
+  assert.equal(parseChatLimit("0"), 50);
+  assert.equal(parseChatLimit("-5"), 50);
+  assert.equal(parseChatLimit("abc"), 50);
+  assert.equal(parseChatLimit("20"), 20);
+  assert.equal(parseChatLimit("250"), 100);
+});
 
 test("validateChatInput validates text length and emptiness", () => {
   assert.deepEqual(validateChatInput({ text: "  Great shot!  " }), {

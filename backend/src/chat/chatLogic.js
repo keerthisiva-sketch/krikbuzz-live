@@ -3,6 +3,20 @@ const { generateText } = require("../ai/geminiClient");
 const MAX_CHAT_LENGTH = 300;
 const RATE_LIMIT_MAX = 5;
 const RATE_LIMIT_WINDOW_MS = 10000;
+const DEFAULT_CHAT_LIMIT = 50;
+const MAX_CHAT_LIMIT = 100;
+
+// Parse optional ?limit= query param for chat history (clamped 1..100)
+function parseChatLimit(raw) {
+  if (raw === undefined || raw === null || raw === "") {
+    return DEFAULT_CHAT_LIMIT;
+  }
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1) {
+    return DEFAULT_CHAT_LIMIT;
+  }
+  return Math.min(value, MAX_CHAT_LIMIT);
+}
 
 // Small fallback word list used when AI moderation fails or is unavailable
 const BLOCKED_WORDS = [
@@ -98,6 +112,9 @@ module.exports = {
   MAX_CHAT_LENGTH,
   RATE_LIMIT_MAX,
   RATE_LIMIT_WINDOW_MS,
+  DEFAULT_CHAT_LIMIT,
+  MAX_CHAT_LIMIT,
+  parseChatLimit,
   validateChatInput,
   createRateLimiter,
   containsAbusiveWord,
