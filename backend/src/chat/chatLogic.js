@@ -88,7 +88,8 @@ async function moderateChatMessage(text, { generateFn = generateText } = {}) {
       return { flagged: parsed.flagged, source: "ai" };
     }
     throw new Error("Invalid moderation JSON");
-  } catch {
+  } catch (err) {
+    console.warn("Moderation AI failed, using local filter:", err.message);
     return { flagged: containsAbusiveWord(text), source: "local" };
   }
 }

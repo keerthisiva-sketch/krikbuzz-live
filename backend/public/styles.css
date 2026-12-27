@@ -26,6 +26,11 @@
   box-sizing: border-box;
 }
 
+/* Ensure the HTML hidden attribute always overrides flex/grid display rules */
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;

@@ -2,6 +2,12 @@ const env = require("../config/env");
 
 const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 
+// Remove the API key from any error text before logging or throwing
+function redactSecret(text, apiKey) {
+  if (!text || !apiKey) return String(text || "");
+  return String(text).split(apiKey).join("[REDACTED]");
+}
+
 // Call Gemini generateContent using built-in fetch with a strict timeout
 async function generateText({
   systemInstruction,
@@ -42,7 +48,16 @@ async function generateText({
     });
 
     if (!res.ok) {
-      throw new Error(`Gemini request failed with HTTP ${res.status}`);
+      let detail = "";
+      try {
+        const errData = await res.json();
+        detail = errData?.error?.message || "";
+      } catch {
+        detail = "";
+      }
+      const safeDetail = redactSecret(detail, apiKey).slice(0, 200);
+      const suffix = safeDetail ? `: ${safeDetail}` : "";
+      throw new Error(`Gemini (${model}) failed with HTTP ${res.status}${suffix}`);
     }
 
     const data = await res.json();
@@ -50,13 +65,15 @@ async function generateText({
     const text = parts.map((p) => p.text || "").join("").trim();
 
     if (!text) {
-      throw new Error("Gemini returned an empty response");
+      throw new Error(`Gemini (${model}) returned an empty response`);
     }
 
     return text;
+  } catch (err) {
+    throw new Error(redactSecret(err.message, apiKey));
   } finally {
     clearTimeout(timer);
   }
 }
 
-module.exports = { generateText };
+module.exports = { generateText, redactSecret };

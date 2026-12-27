@@ -12,7 +12,7 @@ const envSchema = z.object({
   ADMIN_EMAIL: z.string().trim().email().optional(),
   ADMIN_PASSWORD: z.string().min(8).optional(),
   GEMINI_API_KEY: z.string().trim().optional().default(""),
-  GEMINI_MODEL: z.string().trim().min(1).default("gemini-3.8-flash"),
+  GEMINI_MODEL: z.string().trim().min(1).default("gemini-3.1-flash-lite"),
 });
 
 const parsed = envSchema.safeParse(process.env);

@@ -66,8 +66,9 @@ async function answerMatchQuestion(
     if (answer && hasOnlyAllowedNumbers(answer, allowedNumbers)) {
       return answer.trim();
     }
-  } catch {
-    // Fall back to deterministic code answer on AI error or timeout
+    console.warn(`Ask AI answer rejected by number guard for match "${matchId}", using fallback`);
+  } catch (err) {
+    console.warn(`Ask AI failed for match "${matchId}", using fallback:`, err.message);
   }
 
   return answerFromStatsFallback(question, stats);

@@ -136,6 +136,10 @@ function createCommentaryManager({
 
     // If clients disconnected before flush, avoid burning an AI call
     if (!hasClientsFn(matchId) || !getApiKeyFn()) {
+      const reason = !getApiKeyFn() ? "no GEMINI_API_KEY" : "no connected clients";
+      console.info(
+        `Commentary template fallback for match "${matchId}" (${batch.length} balls): ${reason}`
+      );
       for (const ball of batch) {
         await publishCommentary(ball, buildTemplateCommentary(ball), "template");
       }
@@ -143,6 +147,7 @@ function createCommentaryManager({
     }
 
     const linesBySeq = new Map();
+    let batchFailed = false;
     try {
       const systemInstruction = [
         "You are a concise T20 cricket commentator.",
@@ -164,8 +169,12 @@ function createCommentaryManager({
             linesBySeq.set(item.seq, item.line.trim());
           }
         }
+      } else {
+        batchFailed = true;
+        console.warn(`Commentary AI returned non-array JSON for match "${matchId}"`);
       }
     } catch (err) {
+      batchFailed = true;
       console.error(`Commentary AI batch failed for match "${matchId}":`, err.message);
     }
 
@@ -174,6 +183,12 @@ function createCommentaryManager({
       if (candidate && isValidCommentaryLine(candidate, ball)) {
         await publishCommentary(ball, candidate, "ai");
       } else {
+        if (!batchFailed) {
+          const reason = candidate ? "rejected by number/length guard" : "missing AI line";
+          console.warn(
+            `Commentary template fallback for match "${matchId}" seq=${ball.seq}: ${reason}`
+          );
+        }
         await publishCommentary(ball, buildTemplateCommentary(ball), "template");
       }
     }
